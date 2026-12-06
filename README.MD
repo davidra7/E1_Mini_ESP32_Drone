@@ -1,80 +1,80 @@
-ESP32无人机飞控固件  
-支持手机网页遥控、琛光RC1开源遥控、CRSF(ELRS)/SBUS协议航模遥控、MAVLINK协议遥控。
+ESP32 drone flight controller firmware  
+Supports phone web remote control, the CHERGLOW RC1 open-source remote, CRSF (ELRS)/SBUS RC transmitters, and MAVLink remote control.
 
-# 硬件资料
+# Hardware
 
-## 适配硬件
-已适配ESP32/ESP32-S3  
-支持6500/9250姿态传感器
+## Supported hardware
+ESP32/ESP32-S3 supported  
+Supports 6500/9250 IMU sensors
 
-## 官方硬件
-完美适配琛光E1系列无人机
+## Official hardware
+Fully compatible with the CHERGLOW E1 series drones
 
-### 琛光E1_MINI 开源无人机
-工程文档 https://oshwhub.com/songge8/project_qqqyfdkm  
-购买套件 https://item.taobao.com/item.htm?ft=t&id=1098812979567  
-支持官方扩展模块，可定高、悬停。
+### CHERGLOW E1_MINI open-source drone
+Project docs https://oshwhub.com/songge8/project_qqqyfdkm  
+Buy the kit https://item.taobao.com/item.htm?ft=t&id=1098812979567  
+Supports the official expansion module for altitude hold and hovering.
 
-### 琛光E1_Nano 超小无人机
-工程文档 https://oshwhub.com/songge8/project_fnvbukbz  
-购买套件 https://item.taobao.com/item.htm?ft=t&id=1099763930032
+### CHERGLOW E1_Nano ultra-small drone
+Project docs https://oshwhub.com/songge8/project_fnvbukbz  
+Buy the kit https://item.taobao.com/item.htm?ft=t&id=1099763930032
 
-### 琛光RC1 开源遥控
-硬件开源，飞控端适配代码即将更新，可使用官方固件体验  
-工程文档 https://oshwhub.com/songge8/project_wajhbuzm
+### CHERGLOW RC1 open-source remote
+Open-source hardware; flight controller adaptation code coming soon, try it with the official firmware  
+Project docs https://oshwhub.com/songge8/project_wajhbuzm
 
-# 更新日志
+# Changelog
 
 ## 20260718
-优化参数存储
+Improved parameter storage
 
 ## 20260624
-优化配置分类
+Improved configuration categories
 
 ## 20260618
-优化网页遥控提示等
+Improved web remote prompts, etc.
 
 ## 20260617
-* 优化IMU故障处理
+* Improved IMU fault handling
 
 ## 20260521
-* 优化姿态控制
+* Improved attitude control
 
 ## 20260520
-* 优化PWM频率，减轻MOS管压力
+* Tuned PWM frequency to reduce MOSFET stress
 
 ## 20260515
-* 优化电压检测精度
-* 更合理的低电保护阈值
+* Improved voltage measurement accuracy
+* More reasonable low-battery protection thresholds
 
 ## 20260430
-* 优化电量报警逻辑，低电禁止解锁、自动上锁、自动降落
-* 油门推力控制逻辑优化，增加油门推力上下限参数MOT_THR_MIN和MOT_THR_MAX
-* 优化网页遥控界面
+* Improved battery alarm logic: low battery blocks arming, auto-disarms, and auto-lands
+* Improved throttle thrust control; added thrust limit parameters MOT_THR_MIN and MOT_THR_MAX
+* Improved web remote UI
 
 ## 20260428
-* 适配ESP32-S3
+* Added ESP32-S3 support
 
 ## 20260417
-* 修复调试日志显示不全的BUG，并优化提示命令显示
+* Fixed a bug where debug logs were shown incompletely; improved command hint display
 
 ## 20260416
-* 降低遥控器调试常规日志的打印频率
-* 服务端无法准确的监控网络信号质量，前端已经准确实现，清理服务端的网络监控
+* Reduced the print rate of routine RC debug logs
+* The server cannot measure network signal quality accurately, and the frontend already does; removed server-side network monitoring
 
 ## 20260415
-* 增加LED状态提示，开发板状态LED解锁慢闪，低电、失联等警告状态快闪
-* 电机引脚参数化，可通过调试控制台设置
-* WIFI用户名密码参数化，可通过调试控制台设置
-* 修复网络延迟计算逻辑错误
-* 适当提高网页遥控发包频率到20Hz,为了不影响性能，建议不要超过20Hz
-* 更新一些常规功能
+* Added LED status indication: the board status LED blinks slowly when armed and quickly for warnings such as low battery or signal loss
+* Motor pins are now parameters, settable via the debug console
+* WiFi SSID and password are now parameters, settable via the debug console
+* Fixed a network latency calculation error
+* Raised the web remote packet rate to 20Hz; to avoid hurting performance, do not exceed 20Hz
+* Updated some general features
 
 ## 20260328
-* 重构WEB遥控器底层逻辑
-* 清理WEB遥控器服务端冗余
+* Refactored the web remote's underlying logic
+* Removed redundant web remote server code
 
 ## 20260327
-* 大幅优化WEB遥控器
-* 添加web遥控器调试功能
-* 增加倒置保护，飞机长时间倒置判定为异常，停机避免损失扩大
+* Major web remote improvements
+* Added web remote debug features
+* Added inversion protection: a drone inverted for a long time is treated as a fault and stopped to limit damage

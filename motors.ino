@@ -1,5 +1,3 @@
-// 使用MOSFET的电机输出控制
-// 如果使用ESC，将pwmStop、pwmMin和pwmMax更改为适当的μs值，将pwmFrequency减小到400
 // Motors output control using MOSFETs
 // In case of using ESCs, change pwmStop, pwmMin and pwmMax to appropriate values in μs, decrease pwmFrequency (to 400)
 
@@ -8,16 +6,16 @@
 
 float motors[4]; // normalized motor thrusts in range [0..1]
 
-// 电机引脚（对应 MOTOR_REAR_LEFT=0, MOTOR_REAR_RIGHT=1, MOTOR_FRONT_RIGHT=2, MOTOR_FRONT_LEFT=3）
+// Motor pins (corresponding to MOTOR_REAR_LEFT=0, MOTOR_REAR_RIGHT=1, MOTOR_FRONT_RIGHT=2, MOTOR_FRONT_LEFT=3)
 int motorPins[4] = BOARD_MOTOR_PINS; // RL, RR, FR, FL
 
-int pwmFrequency = 25000; // ESP32-C3 LEDC 默认 XTAL 时钟 40MHz，10-bit 上限 39062Hz；
-                          // ESP32 APB 80MHz，10-bit 上限 78125Hz；
-                          // 25kHz 在两者 XTAL/APB 下 prescaler 均可精确表示，安全余量充足
+int pwmFrequency = 25000; // ESP32-C3 LEDC defaults to 40MHz XTAL clock, 10-bit limit 39062Hz;
+                          // ESP32 APB 80MHz, 10-bit limit 78125Hz;
+                          // 25kHz is exactly representable by the prescaler on both XTAL/APB, with ample margin
 int pwmResolution = 10;
 int pwmStop = 0;
 int pwmMin = 0;
-int pwmMax = -1; // -1 表示纯占空比模式（接 MOSFET 直驱）；接 ESC 时设为实际 PWM 最大值（μs）
+int pwmMax = -1; // -1 = pure duty-cycle mode (MOSFET direct drive); set to the actual max PWM (μs) when using ESC
 
 // Motors array indexes:
 const int MOTOR_REAR_LEFT = 0;
@@ -28,9 +26,9 @@ const int MOTOR_FRONT_LEFT = 3;
 void setupMotors() {
 	print("Setup Motors\n");
 
-	// 先解绑所有引脚（重复调用时清理旧 LEDC 通道），再拉低防止误转
+	// Detach all pins first (clears old LEDC channels on repeated calls), then pull low to prevent spurious spinning
 	for (int i = 0; i < 4; i++) {
-		ledcDetach(motorPins[i]);         // 首次调用时无绑定会静默返回 false，无副作用
+		ledcDetach(motorPins[i]);         // On first call nothing is attached; silently returns false, no side effects
 		pinMode(motorPins[i], OUTPUT);
 		digitalWrite(motorPins[i], LOW);
 	}
@@ -40,7 +38,7 @@ void setupMotors() {
 		bool ok = ledcAttach(motorPins[i], pwmFrequency, pwmResolution);
 		if (ok) {
 			double actual = ledcChangeFrequency(motorPins[i], pwmFrequency, pwmResolution);
-			if (actual > 0) pwmFrequency = (int)round(actual); // 用 double 接收返回值，避免精度损失
+			if (actual > 0) pwmFrequency = (int)round(actual); // Use double for the return value to avoid precision loss
 		}
 		print("  motor%d pin=%d ledcAttach=%s\n", i, motorPins[i], ok ? "OK" : "FAIL");
 	}
@@ -51,12 +49,12 @@ void setupMotors() {
 
 int getDutyCycle(float value) {
 	value = constrain(value, 0, 1);
-	if (pwmMax >= 0) { // pwm 时间模式（接 ESC 用）
+	if (pwmMax >= 0) { // PWM pulse-time mode (for ESC)
 		float pwm = mapf(value, 0, 1, pwmMin, pwmMax);
 		if (value == 0) pwm = pwmStop;
 		float duty = mapf(pwm, 0, 1000000 / pwmFrequency, 0, (1 << pwmResolution) - 1);
 		return round(duty);
-	} else { // 纯占空比模式（接 MOSFET 直驱用）
+	} else { // Pure duty-cycle mode (for MOSFET direct drive)
 		return round(value * ((1 << pwmResolution) - 1));
 	}
 }
