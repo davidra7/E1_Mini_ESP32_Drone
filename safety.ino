@@ -1,21 +1,21 @@
-// 故障安全保护
+// Failsafe protection
 // Fail-safe functions
 
-bool isInverted = false;  // 当前机身是否处于倒置（Z轴cos < INVERTED_COS_THRESHOLD）
+bool isInverted = false;  // whether the airframe is currently inverted (Z-axis cos < INVERTED_COS_THRESHOLD)
 
-float rcLossTimeout = 1;        // RC丢失超时时间（秒），可通过参数 SF_RC_LOSS_TIME 配置
-float descendTime = 10;         // 下降至停机的时间（秒），可通过参数 SF_DESCEND_TIME 配置
-#define WEB_RC_LOSS_TIMEOUT_MS 8000UL  // Web遥控器失联阈值(ms)，必须大于心跳间隔2000ms
+float rcLossTimeout = 1;        // RC loss timeout (s), configurable via parameter SF_RC_LOSS_TIME
+float descendTime = 10;         // time to descend to stop (s), configurable via parameter SF_DESCEND_TIME
+#define WEB_RC_LOSS_TIMEOUT_MS 8000UL  // Web remote link-loss threshold (ms); must exceed the 2000ms heartbeat interval
 
-// 倒置保护参数
-#define INVERTED_COS_THRESHOLD -0.7f   // cos(134°)，倾角超过134°视为倒置（留出陀螺漂移裕量）
-#define INVERTED_TIMEOUT        1.5f   // 持续倒置超过1.5秒触发停机
+// Inverted protection parameters
+#define INVERTED_COS_THRESHOLD -0.7f   // cos(134°), tilt beyond 134° counts as inverted (leaves margin for gyro drift)
+#define INVERTED_TIMEOUT        1.5f   // inverted for more than 1.5s triggers stop
 
 extern float controlTime;
 extern float controlRoll, controlPitch, controlThrottle, controlYaw;
 
 #if WEB_RC_ENABLED
-// Web RC变量声明
+// Web RC variable declarations
 extern bool webRCEnabled;
 extern bool useWebRC;
 extern unsigned long webRCLastUpdate;
@@ -50,7 +50,7 @@ void rcLossFailsafe() {
 	if (controlTime == 0) return; // no RC at all
 	if (!armed) return;
 #if WEB_RC_ENABLED
-	if (isUsingWebRC()) return; // WebRC独立负责其超时（webRCLossFailsafe）
+	if (isUsingWebRC()) return; // WebRC handles its own timeout separately (webRCLossFailsafe)
 #endif
 	if (t - controlTime > rcLossTimeout) {
 		descend();
@@ -60,7 +60,7 @@ void rcLossFailsafe() {
 // Smooth descend on RC lost
 void descend() {
 	if (mode != AUTO) {
-		// 首次进入：保持当前偏航（仅强制机体水平），清零速率前馈，重置PID积分
+		// First entry: hold current yaw (only force the body level), zero rate feedforward, reset PID integrals
 		float currentYaw = attitude.getYaw();
 		attitudeTarget = Quaternion::fromEuler(Vector(0, 0, currentYaw));
 		ratesExtra = Vector(0, 0, 0);
@@ -70,11 +70,11 @@ void descend() {
 		rollPID.reset();
 		pitchPID.reset();
 		yawPID.reset();
-		// 钳制推力上限至悬停推力，避免高油门触发时降落时间过长
+		// Clamp thrust to hover thrust so a high-throttle trigger does not prolong the landing
 		if (thrustTarget > ALTHOLD_HOVER_THRUST) thrustTarget = ALTHOLD_HOVER_THRUST;
 		mode = AUTO;
 	}
-	// 每帧跟随实际偏航，防止偏航PID在降落过程中重新累积误差
+	// Follow actual yaw every frame so the yaw PID does not re-accumulate error during landing
 	float currentYaw = attitude.getYaw();
 	attitudeTarget = Quaternion::fromEuler(Vector(0, 0, currentYaw));
 
@@ -89,7 +89,7 @@ void descend() {
 void autoFailsafe() {
 	static float roll, pitch, yaw, throttle;
 	
-	// control*已统一涳盖SBUS/MAVLink/WebRC输入，直接检查即可
+	// control* already unifies SBUS/MAVLink/WebRC input, so check it directly
 	if (roll != controlRoll || pitch != controlPitch || yaw != controlYaw || abs(throttle - controlThrottle) > 0.05) {
 		if (mode == AUTO) mode = STAB;
 	}
@@ -101,14 +101,14 @@ void autoFailsafe() {
 }
 
 #if WEB_RC_ENABLED
-// Web遥控器丢失保护
+// Web remote loss protection
 void webRCLossFailsafe() {
 	if (!webRCEnabled || !useWebRC) return;
 	if (!armed) return;
 
-	// 使用毫秒直接比较，避免整数除法引入的最大1秒误差
+	// Compare in milliseconds directly to avoid up to 1s error from integer division
 	if (millis() - webRCLastUpdate > WEB_RC_LOSS_TIMEOUT_MS) {
-		print("Web RC连接丢失，启动下降\n");
+		print("Web RC link lost, starting descent\n");
 		descend();
 		webRCEnabled = false;
 		useWebRC = false;
@@ -116,14 +116,14 @@ void webRCLossFailsafe() {
 }
 #endif
 
-// 倒置保护：机体Z轴与世界Z轴夹角超过120°持续1.5秒则停机
+// Inverted protection: stop if the angle between body Z and world Z exceeds 120° for 1.5s
 void invertedFailsafe() {
 	if (!armed) {
 		isInverted = false;
 		return;
 	}
 
-	// 取机体Z轴在世界系的Z分量：正立时≈+1，倒置时≈-1
+	// Take the Z component of the body Z axis in the world frame: ≈+1 upright, ≈-1 inverted
 	Vector worldUp = Quaternion::rotateVector(Vector(0, 0, 1), attitude);
 
 	static float invertedStartTime = 0;
@@ -134,7 +134,7 @@ void invertedFailsafe() {
 			armed = false;
 			thrustTarget = 0.0f;
 			invertedStartTime = 0;
-			print("倒置保护：停机\n");
+			print("Inverted protection: stopping\n");
 		}
 	} else {
 		isInverted = false;
@@ -142,16 +142,16 @@ void invertedFailsafe() {
 	}
 }
 
-// 电池电压保护
-// L1（3.4V）：未解锁禁止解锁（在 control.ino 处理），怠速时自动上锁
-// L2（2.8V）：飞行中仅 LED 快闪告警
-// L3（2.6V）：飞行中自动降落（复用 descend()，速度由 SF_DESCEND_TIME 控制）
+// Battery voltage protection
+// L1 (3.4V): arming disabled when disarmed (handled in control.ino), auto-disarm at idle
+// L2 (2.8V): in flight, only a fast LED flash warning
+// L3 (2.6V): auto-land in flight (reuses descend(), speed set by SF_DESCEND_TIME)
 void batteryFailsafe() {
 	static bool l3Latched = false;
 	static float lowSince = 0.0f;
 	static float l3LastNotify = 0.0f;
 
-	if (batteryVoltage < VBAT_ABSENT_THRESHOLD) return; // 未接电池，忽略
+	if (batteryVoltage < VBAT_ABSENT_THRESHOLD) return; // no battery connected, ignore
 	if (!armed) {
 		l3Latched = false;
 		lowSince = 0.0f;
@@ -159,15 +159,15 @@ void batteryFailsafe() {
 		return;
 	}
 
-	// L3 已触发后保持降落，直到上锁，避免阈值附近反复进出
+	// Keep descending after L3 triggers until disarmed, to avoid flapping near the threshold
 	if (l3Latched) {
 		if (t - l3LastNotify >= 2.0f) {
-			print("电池电量告急(%.2fV)，持续降落，推力%.0f%%\n",
+			print("Battery critical (%.2fV), continuing descent, thrust %.0f%%\n",
 			      batteryVoltage, thrustTarget * 100.0f);
 #if WEB_RC_ENABLED
 			char warnBuf[64];
 			snprintf(warnBuf, sizeof(warnBuf),
-			         "电池电量告急(%.2fV) 持续降落 推力%.0f%%",
+			         "Battery critical(%.2fV) descending, thrust %.0f%%",
 			         batteryVoltage, thrustTarget * 100.0f);
 			setWebRCWarn(warnBuf);
 #endif
@@ -182,14 +182,14 @@ void batteryFailsafe() {
 	bool actionCondition = false;
 	bool criticalAction = false;
 
-	// 飞行中：仅 L3 触发强动作；L2 继续由 LED 告警
+	// In flight: only L3 triggers drastic action; L2 stays LED-warning only
 	if (flying) {
 		if (batteryVoltage < VBAT_CRITICAL_THRESHOLD) {
 			actionCondition = true;
 			criticalAction = true;
 		}
 	} else {
-		// 解锁怠速：L1 触发自动上锁
+		// Armed at idle: L1 triggers auto-disarm
 		if (batteryVoltage < VBAT_WARN_THRESHOLD) {
 			actionCondition = true;
 		}
@@ -207,11 +207,11 @@ void batteryFailsafe() {
 	if (criticalAction) {
 		l3Latched = true;
 		l3LastNotify = 0.0f;
-		print("电池电量告急(%.2fV)，进入自动降落\n", batteryVoltage);
+		print("Battery critical (%.2fV), starting auto-descent\n", batteryVoltage);
 #if WEB_RC_ENABLED
 		char warnBuf[64];
 		snprintf(warnBuf, sizeof(warnBuf),
-		         "电池电量告急(%.2fV) 进入自动降落",
+		         "Battery critical(%.2fV) auto-descent",
 		         batteryVoltage);
 		setWebRCWarn(warnBuf);
 #endif
@@ -221,10 +221,10 @@ void batteryFailsafe() {
 
 	armed = false;
 	thrustTarget = 0.0f;
-	print("电量低(%.2fV)，自动上锁\n", batteryVoltage);
+	print("Low battery (%.2fV), auto-disarmed\n", batteryVoltage);
 #if WEB_RC_ENABLED
 	char warnBuf[64];
-	snprintf(warnBuf, sizeof(warnBuf), "电量低(%.2fV) 已自动上锁", batteryVoltage);
+	snprintf(warnBuf, sizeof(warnBuf), "Low battery(%.2fV) auto-disarmed", batteryVoltage);
 	setWebRCWarn(warnBuf);
 #endif
 }

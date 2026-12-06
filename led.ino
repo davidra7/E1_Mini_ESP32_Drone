@@ -1,15 +1,14 @@
-// 板载LED灯控制
 // Board's LED control
 
 #include "board_config.h"
 
 #if BOARD_LED_ENABLED
 
-#define BLINK_PERIOD      500000  // 慢闪：500ms 半周期 → 1 Hz
-#define BLINK_FAST_PERIOD  62500  // 快闪：62.5ms 半周期 → 8 Hz
+#define BLINK_PERIOD      500000  // Slow blink: 500ms half-period → 1 Hz
+#define BLINK_FAST_PERIOD  62500  // Fast blink: 62.5ms half-period → 8 Hz
 
 
-// ---- 外部依赖声明 ----
+// ---- External dependencies ----
 extern bool armed;
 extern float t;
 extern float controlTime;
@@ -25,7 +24,7 @@ bool isUsingWebRC();
 
 void setupLED() {
 	pinMode(BOARD_LED_PIN, OUTPUT);
-	digitalWrite(BOARD_LED_PIN, BOARD_LED_INVERTED ? HIGH : LOW); // 初始熄灭
+	digitalWrite(BOARD_LED_PIN, BOARD_LED_INVERTED ? HIGH : LOW); // Initially off
 }
 
 void setLED(bool on) {
@@ -41,26 +40,26 @@ void blinkLED() {
 	setLED(micros() / BLINK_PERIOD % 2);
 }
 
-// 电池告警：按飞行状态选择阈值
-// 飞行中（thrustTarget >= 0.15）→ L2（2.8V），L1 在飞行中不适用
-// 未解锁 / 解锁怠速 → L1（3.4V）
+// Battery warning: threshold depends on flight state
+// Flying (thrustTarget >= 0.15) → L2 (2.8V); L1 does not apply in flight
+// Disarmed / armed idle → L1 (3.4V)
 bool batteryAlertActive() {
 	if (batteryVoltage <= VBAT_ABSENT_THRESHOLD) return false;
 	bool flying = armed && thrustTarget >= 0.15f;
-	if (flying) return batteryVoltage < VBAT_LOW_THRESHOLD;   // L2：飞行中
-	else        return batteryVoltage < VBAT_WARN_THRESHOLD;   // L1：未解锁/怠速
+	if (flying) return batteryVoltage < VBAT_LOW_THRESHOLD;   // L2: flying
+	else        return batteryVoltage < VBAT_WARN_THRESHOLD;   // L1: disarmed/idle
 }
 
-// 检测是否有任意告警（低电 / 遥控失联 / 倒置）
+// Check for any warning (low battery / RC lost / inverted)
 bool ledAlertActive() {
-	// 倒置检测
+	// Inverted detection
 	if (isInverted) return true;
 
-	// 遥控失联检测（SBUS RC，仅解锁后）
+	// RC lost detection (SBUS RC, armed only)
 	if (controlTime != 0 && armed && (t - controlTime > rcLossTimeout)) return true;
 
 #if WEB_RC_ENABLED
-	// Web RC 失联检测：已激活但超时
+	// Web RC lost detection: active but timed out
 	if (webRCEnabled && useWebRC && !isUsingWebRC()) return true;
 #endif
 
@@ -69,24 +68,24 @@ bool ledAlertActive() {
 	return false;
 }
 
-// 主循环调用：根据飞行状态驱动 LED
+// Called from main loop: drives the LED based on flight state
 void updateLED() {
 	if (!armed) {
 		if (batteryAlertActive()) {
-			setLED(micros() / BLINK_FAST_PERIOD % 2); // 解锁前低电：快闪
+			setLED(micros() / BLINK_FAST_PERIOD % 2); // Low battery before arming: fast blink
 		} else {
-			setLED(false); // 正常待机：常灭
+			setLED(false); // Normal standby: off
 		}
 		return;
 	}
 	if (ledAlertActive()) {
-		setLED(micros() / BLINK_FAST_PERIOD % 2); // 任何告警：快闪 8Hz
+		setLED(micros() / BLINK_FAST_PERIOD % 2); // Any warning: fast blink 8Hz
 	} else {
-		setLED(micros() / BLINK_PERIOD % 2); // 正常飞行：慢闪 1Hz
+		setLED(micros() / BLINK_PERIOD % 2); // Normal flight: slow blink 1Hz
 	}
 }
 
-#else // BOARD_LED_ENABLED == 0（ESP32-C3 无板载 LED）
+#else // BOARD_LED_ENABLED == 0(ESP32-C3 has no onboard LED)
 
 void setupLED() {}
 void setLED(bool on) {}

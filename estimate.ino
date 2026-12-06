@@ -1,4 +1,3 @@
-// 基于陀螺仪和加速度计的姿态计算
 // Attitude estimation from gyro and accelerometer
 
 #include "quaternion.h"
@@ -8,29 +7,29 @@
 
 float accWeight = 0.003;
 
-// ============== 水平修正 P 项 ==============
-float levelWeight = 0;  // 水平修正 P 项权重（关闭，无法区分陀螺温漂与机械不对称时会起负作用）
+// ============== Level correction P term ==============
+float levelWeight = 0;  // Level correction P-term weight (disabled: it backfires when gyro thermal drift cannot be told apart from mechanical asymmetry)
 float levelMaxTilt = radians(30); // rad, level correction fades out at this tilt angle (matches TILT_MAX)
-// 摇杆感知门控阈值
-// 当飞手摇杆偏转量（横滚或俯仰取最大值，范围 0~1）超过此阈值时，
-// applyLevel 的修正权重线性衰减至 0，避免与 PID 积分项产生耦合导致松杆后漂移。
-// 调整方法：
-//   - 值越小，门控越灵敏（轻微打杆即停止修正），悬停抑漂效果减弱。
-//   - 值越大，打杆时 applyLevel 干扰更久，现象三改善减弱。
-//   - 推荐范围：0.2（灵敏）~ 0.4（宽松），默认 0.2（摇杆 20% 行程时权重归零）。
-//   - 可通过 CLI 在线修改：p EST_LVL_GATE_THR <值>
-float levelGateThreshold = 0.2f; // 摇杆门控阈值，参数名：EST_LVL_GATE_THR
+// Stick-aware gating threshold
+// When the pilot stick deflection (max of roll/pitch, range 0~1) exceeds this threshold,
+// the applyLevel correction weight decays linearly to 0, avoiding coupling with the PID integral term that causes drift after stick release.
+// Tuning:
+//   - Smaller: gating is more sensitive (slight stick input stops correction), weaker hover drift suppression.
+//   - Larger: applyLevel interferes longer during stick input, less improvement for issue 3.
+//   - Recommended range: 0.2 (sensitive) ~ 0.4 (relaxed), default 0.2 (weight reaches zero at 20% stick travel).
+//   - Can be changed online via CLI: p EST_LVL_GATE_THR <value>
+float levelGateThreshold = 0.2f; // Stick gating threshold, parameter name: EST_LVL_GATE_THR
 
-// ============== Mahony 风格水平修正 I 项 ==============
-// levelBiasGain：重力误差向虚拟陀螺偏置的积分增益（I 项）。
-// 积分量在 applyGyro() 中从陀螺读数中减去，不直接修改 attitude 四元数，
-// 因此 PID 控制回路感知不到修正过程，消除了与内环 I 项的耦合振荡。
-// 调整方法：越大收敛越快，但可能过积分；约 30s 收敛至稳态。
-// 参数名：EST_LVL_BIAS_GAIN
-float levelBiasGain = 0;  // Mahony I 项增益（关闭，无法区分陀螺温漂与机械不对称时会起负作用）
-Vector levelGyroBias(0, 0, 0); // 由 applyLevel() 估计的虚拟陀螺偏置（rad/s）
+// ============== Mahony-style level correction I term ==============
+// levelBiasGain: integral gain (I term) from gravity error into the virtual gyro bias.
+// The integrated value is subtracted from the gyro reading in applyGyro() and does not modify the attitude quaternion directly,
+// so the PID loop does not see the correction, eliminating coupled oscillation with the inner-loop I term.
+// Tuning: larger converges faster but may over-integrate; converges to steady state in about 30s.
+// Parameter name: EST_LVL_BIAS_GAIN
+float levelBiasGain = 0;  // Mahony I-term gain (disabled: it backfires when gyro thermal drift cannot be told apart from mechanical asymmetry)
+Vector levelGyroBias(0, 0, 0); // Virtual gyro bias estimated by applyLevel() (rad/s)
 
-extern float controlRoll, controlPitch; // 飞手摇杆输入，定义于 CF-Drone.ino
+extern float controlRoll, controlPitch; // Pilot stick input, defined in CF-Drone.ino
 LowPassFilter<Vector> ratesFilter(0.2); // cutoff frequency ~ 40 Hz
 
 void estimate() {
@@ -40,8 +39,8 @@ void estimate() {
 }
 
 void applyGyro() {
-	// Mahony 风格水平修正 I 项 从陀螺读数中减去 Mahony I 项估计的虚拟偏置，再滤波积分
-	// 这样水平修正的长期影响通过偏置路径而非 attitude 直接反映，PID 不感知
+	// Mahony-style level correction I term: subtract the virtual bias estimated by the Mahony I term from the gyro reading, then filter and integrate
+	// This way the long-term effect of level correction goes through the bias path rather than directly into attitude, so PID does not see it
 	rates = ratesFilter.update(gyro - levelGyroBias);
 
 	// apply rates to attitude
@@ -63,44 +62,44 @@ void applyAcc() {
 	attitude = Quaternion::rotate(attitude, Quaternion::fromRotationVector(correction));
 }
 
-// 水平修正（Mahony 风格：P 项直接修正 attitude，I 项积分进虚拟陀螺偏置）
-// 架构说明：
-//   - P 项（levelWeight）：对 attitude 施加小修正，提供快速响应，量级已减半以降低踢扰。
-//   - I 项（levelBiasGain）：将重力参考误差积分到 levelGyroBias，
-//     在 applyGyro() 中从陀螺读数减去。修正路径绕开 PID 误差输入，
-//     消除原来直接改 attitude 导致的内环 I 项耦合振荡。
+// Level correction (Mahony style: P term corrects attitude directly, I term integrates into virtual gyro bias)
+// Architecture:
+//   - P term (levelWeight): applies a small correction to attitude for fast response; magnitude halved to reduce kick disturbance.
+//   - I term (levelBiasGain): integrates the gravity reference error into levelGyroBias,
+//     which is subtracted from the gyro reading in applyGyro(). The correction path bypasses the PID error input,
+//     eliminating the inner-loop I-term coupled oscillation caused by modifying attitude directly.
 void applyLevel() {
 	if (landed) {
-		levelGyroBias = Vector(0, 0, 0); // 落地后清零偏置，下次起飞重新学习
+		levelGyroBias = Vector(0, 0, 0); // Reset bias after landing; relearn on next takeoff
 		return;
 	}
 
 	Vector up = Quaternion::rotateVector(Vector(0, 0, 1), attitude);
 	float tilt = acos(constrain(up.z, -1.0f, 1.0f));
 
-	// 极近水平时跳过：tilt→0 时叉积方向对振动噪声极敏感，方向随机会引入无规律漂移
+	// Skip when nearly level: as tilt→0 the cross-product direction is very sensitive to vibration noise, and random direction would introduce erratic drift
 	if (tilt < radians(0.1f)) return;
 
-	// P 项权重：倾角越接近 levelMaxTilt，权重越小
+	// P-term weight: the closer the tilt to levelMaxTilt, the smaller the weight
 	float dynamicWeight = levelWeight * constrain(1.0f - tilt / levelMaxTilt, 0.0f, 1.0f);
 
-	// ---- 摇杆感知门控 ----
+	// ---- Stick-aware gating ----
 	float stickDeflection = max(abs(controlRoll), abs(controlPitch));
 	float stickGate = constrain(1.0f - stickDeflection / levelGateThreshold, 0.0f, 1.0f);
 	dynamicWeight *= stickGate;
 	// ------------------------------------
 
-	// 重力参考误差：机体 Z 轴与世界 Z 轴之间的旋转向量
+	// Gravity reference error: rotation vector between body Z axis and world Z axis
 	Vector error = Vector::rotationVectorBetween(Vector(0, 0, 1), up);
 
-	// P 项：直接修正 attitude（量级极小，保留快速漂移抑制响应）
+	// P term: corrects attitude directly (very small magnitude, keeps fast drift suppression)
 	attitude = Quaternion::rotate(attitude, Quaternion::fromRotationVector(error * dynamicWeight));
 
-	// I 项：积分进虚拟陀螺偏置（Mahony 风格）
-	// 打杆期间（stickGate=0）暂停积分，避免积分方向因主动操纵而错误累积
+	// I term: integrates into virtual gyro bias (Mahony style)
+	// Pause integration while sticks are deflected (stickGate=0) so deliberate maneuvers do not accumulate wrongly
 	levelGyroBias += error * (levelBiasGain * stickGate);
 
-	// 限幅：等效最大补偿 3 deg/s，防止偏置发散
+	// Clamp: equivalent max compensation 3 deg/s, prevents bias divergence
 	float biasNorm = levelGyroBias.norm();
 	const float biasLimit = radians(3.0f);
 	if (biasNorm > biasLimit) levelGyroBias = levelGyroBias * (biasLimit / biasNorm);
