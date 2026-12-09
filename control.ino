@@ -107,9 +107,14 @@ void control() {
 }
 
 void interpretControls() {
-	if (controlMode < 0.25) mode = flightModes[0];
-	else if (controlMode <= 0.75) mode = flightModes[1];
-	else if (controlMode > 0.75) mode = flightModes[2];
+	// Apply the RC mode switch only when its position changes. Applying it every loop
+	// would overwrite AUTO set by descend() with the last (stale) switch position after
+	// RC loss, so the failsafe descent would never progress. NaN (no mode channel,
+	// Web RC / MAVLink input) leaves the mode unchanged.
+	static int lastModeSwitch = -1;
+	int modeSwitch = controlMode < 0.25 ? 0 : controlMode <= 0.75 ? 1 : controlMode > 0.75 ? 2 : -1;
+	if (modeSwitch >= 0 && modeSwitch != lastModeSwitch) mode = flightModes[modeSwitch];
+	lastModeSwitch = modeSwitch;
 
 	if (mode == AUTO) return; // pilot is not effective in AUTO mode
 
