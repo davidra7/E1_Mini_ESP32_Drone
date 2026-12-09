@@ -402,8 +402,8 @@ void setupWebRC() {
             first = false;
             json += "\"";
             String line = consoleBuf[idx];
-            line.replace("\\", "\\\\");  // \ → \\
-            line.replace("\"", "\\\"");  // " → \"
+            line.replace("\\", "\\\\");  // escape backslash
+            line.replace("\"", "\\\"");  // escape double quote
             line.replace("\n", "\\n");    // fallback: newline → \n
             line.replace("\r", "\\r");    // fallback: CR   → \r
             json += line + "\"";
